@@ -33,6 +33,7 @@ from services.schema_definition_service import SchemaDefinitionService
 from services.setup_adapters import RedisSetupLock, RegisterServiceAccountProvisioner
 from services.setup_service import SetupService
 from services.webapp_access_mode_query_service import WebAppAccessModeQueryService
+from services.webapp_permission_query_service import WebAppPermissionQueryService
 from services.workspace_member_query_service import WorkspaceMemberQueryService
 from services.workspace_member_role_resolver import DeploymentWorkspaceMemberRoleResolver
 from services.workspace_plan_gateway import DeploymentWorkspacePlanGateway
@@ -52,6 +53,7 @@ class ApplicationServices:
     app_meta_queries: AppMetaQueryService
     app_parameter_queries: AppParameterQueryService
     webapp_access_mode_queries: WebAppAccessModeQueryService
+    webapp_permission_queries: WebAppPermissionQueryService
     explore_banner_queries: ExploreBannerQueryService
     schema_definitions: SchemaDefinitionService
     setup: SetupService
@@ -67,6 +69,7 @@ def build_application_services(
     redis: RedisClientWrapper,
 ) -> ApplicationServices:
     installation_state = InstallationStateRepository(client=database_client)
+    webapp_auth_enabled = FeatureService.is_webapp_auth_enabled()
     return ApplicationServices(
         app_info_queries=AppInfoQueryService(
             apps=AppInfoQueryRepository(session_factory=database_client),
@@ -82,8 +85,13 @@ def build_application_services(
         ),
         webapp_access_mode_queries=WebAppAccessModeQueryService(
             app_codes=AppCodeQueryRepository(session_factory=database_client),
-            webapp_auth_enabled=FeatureService.is_webapp_auth_enabled(),
+            webapp_auth_enabled=webapp_auth_enabled,
             access_mode_for_app=_get_enterprise_webapp_access_mode,
+        ),
+        webapp_permission_queries=WebAppPermissionQueryService(
+            webapp_auth_enabled=webapp_auth_enabled,
+            access_mode_for_app=_get_enterprise_webapp_access_mode,
+            is_user_allowed_for_app=EnterpriseService.WebAppAuth.is_user_allowed_to_access_webapp,
         ),
         explore_banner_queries=ExploreBannerQueryService(
             banners=ExploreBannerQueryRepository(client=database_client),

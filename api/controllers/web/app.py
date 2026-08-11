@@ -10,14 +10,10 @@ from constants import HEADER_NAME_APP_CODE
 from controllers.common import fields
 from controllers.common.schema import query_params_from_model, register_response_schema_models, register_schema_models
 from extensions.ext_application_services import application_services
-from extensions.ext_database import db
 from libs.passport import PassportService
 from libs.token import extract_webapp_passport
 from models.model import App, EndUser
 from services.app_parameter_query_service import AppParameterNotPublishedError, AppParameterUnavailableError
-from services.enterprise.enterprise_service import EnterpriseService
-from services.feature_service import FeatureService
-from services.webapp_auth_service import WebAppAuthService
 
 from . import web_ns
 from .error import AgentNotPublishedError, AppUnavailableError
@@ -143,16 +139,13 @@ class AppWebAuthPermission(Resource):
     )
     @web_ns.response(200, "Success", web_ns.models[fields.BooleanResultResponse.__name__])
     def get(self):
-        user_id = "visitor"
         app_code = request.headers.get(HEADER_NAME_APP_CODE)
         app_id = request.args.get("appId")
         if not app_id or not app_code:
             raise ValueError("appId must be provided")
 
-        require_permission_check = WebAppAuthService.is_app_require_permission_check(
-            app_id=app_id, session=db.session()
-        )
-        if not require_permission_check:
+        permission_queries = application_services().webapp_permission_queries
+        if not permission_queries.requires_permission_check(app_id):
             return {"result": True}
 
         try:
@@ -167,11 +160,4 @@ class AppWebAuthPermission(Resource):
             logger.exception("Unexpected error during auth verification")
             raise
 
-        features = FeatureService.get_system_features()
-        if not features.webapp_auth.enabled:
-            return {"result": True}
-
-        res = True
-        if WebAppAuthService.is_app_require_permission_check(app_id=app_id, session=db.session()):
-            res = EnterpriseService.WebAppAuth.is_user_allowed_to_access_webapp(str(user_id), app_id)
-        return {"result": res}
+        return {"result": permission_queries.is_user_allowed(user_id=str(user_id), app_id=app_id)}
